@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://genie-desk-relay-0range.vitali-arz.chatgpt.site; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="theme-color" content="#f8f6ef">
+  <meta name="description" content="Личный кабинет Джинна. Цели до конца года и желания в работе.">
+  <title>Джинн — личный кабинет</title>
+  <link rel="icon" href="./assets/compass.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./assets/fonts/fonts.css">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./ui.js" type="module"></script>
+</head>
+<body data-view="guest">
+  <svg class="symbol-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <symbol id="mark" viewBox="0 0 40 40">
+        <path fill="currentColor" d="m20 0 3 13 7.7-5.3L26 16l14 4-14 3.3 4.7 8.8-8-5.5L20 40l-3.2-13.4-8.1 5.5 4.6-9L0 20l13.5-3.9-4.8-8.4 8.4 5.4z"/>
+        <path fill="var(--mark-core,#184639)" d="m20 15.8 3.2 4.2-3.2 4.3-3.2-4.3z"/>
+      </symbol>
+      <symbol id="spark" viewBox="0 0 24 24"><path d="m12 2 2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></symbol>
+      <symbol id="plane" viewBox="0 0 24 24"><path d="m21 3-5.3 17.1-4.5-6.9L3 10.3 21 3Z"/><path d="M11.2 13.2 21 3"/></symbol>
+      <symbol id="arrow-up-right" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+      <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></symbol>
+      <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6.5v6l4.2 2.5"/></symbol>
+      <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.4"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></symbol>
+      <symbol id="bell" viewBox="0 0 24 24"><path d="M8.8 19a3.3 3.3 0 0 0 6.4 0M4 17h16c-1.7-1.6-2.2-3.4-2.2-6.3a5.8 5.8 0 1 0-11.6 0c0 2.9-.5 4.7-2.2 6.3Z"/><path d="M12 2v2"/></symbol>
+      <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 9a8 8 0 1 0 .1 6M20 3v6h-6"/></symbol>
+      <symbol id="logout" viewBox="0 0 24 24"><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4m0-9h12m-5-5 5 5-5 5"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m4.5 12.2 4.7 4.8L20 6.8"/></symbol>
+      <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.5"/></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+      <symbol id="pen" viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4.7-.9L20 7.7a2.4 2.4 0 0 0 0-3.4l-.4-.4a2.4 2.4 0 0 0-3.4 0L4.9 15.3 4 20Z"/></symbol>
+    </defs>
+  </svg>
+  <a class="skip-link" href="#main">К содержанию</a>
+  <div class="page">
+    <header class="masthead">
+      <div class="identity">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><use href="#mark"/></svg></span>
+        <span class="wordmark">Джинн</span>
+        <span class="brand-subtitle">Личный кабинет</span>
+      </div>
+      <div class="header-date" id="header-date" hidden><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg><time id="today"></time></div>
+      <div class="header-actions desk-only">
+        <button type="button" class="header-button" id="refresh"><svg class="icon" aria-hidden="true"><use href="#refresh"/></svg><span>Обновить</span></button>
+        <span class="control-divider" aria-hidden="true"></span>
+        <button type="button" class="header-button" id="logout"><svg class="icon" aria-hidden="true"><use href="#logout"/></svg><span>Выйти</span></button>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-rule" aria-hidden="true"></span><span id="horizon-label">Горизонт до 31 декабря</span></div>
+          <h1 id="hero-title"><span id="hero-line">Что продвинуть</span><em id="hero-accent">до конца года?</em></h1>
+
+          <div class="guest-only guest-content">
+            <p class="hero-description">Откройте Джинна в Telegram. Он пришлёт личную ссылку на ваши цели из Notion и текущие желания.</p>
+            <a class="button primary telegram-button" href="https://t.me/my_assistant_os_master_bot?start=web" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#plane"/></svg>Открыть Джинна в Telegram<svg class="icon external" aria-hidden="true"><use href="#arrow-up-right"/></svg></a>
+            <div id="entry-notice" class="entry-notice" role="status" hidden></div>
+            <button id="entry-retry" type="button" class="text-button" hidden>Повторить подключение</button>
+          </div>
+
+          <div class="connecting-only connecting-status" role="status"><span class="spinner" aria-hidden="true"></span>Открываю кабинет…</div>
+
+          <div class="pairing-only pair-content">
+            <p class="hero-description">Сверьте этот код с сообщением Джинна в личном чате Telegram и подтвердите вход.</p>
+            <output id="pair-code" class="pair-code" aria-label="Код подтверждения"></output>
+            <p id="pair-details" class="pair-details"></p>
+            <div class="pair-buttons">
+              <a class="button primary" href="https://t.me/my_assistant_os_master_bot" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#plane"/></svg>Открыть чат в Telegram</a>
+              <button id="pair-cancel" type="button" class="text-button">Отменить вход</button>
+            </div>
+          </div>
+
+          <div class="desk-only desk-horizon"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg><span id="desk-horizon"></span></div>
+        </div>
+        <div class="art-plate" aria-hidden="true">
+          <img src="./assets/lamp.webp" alt="" width="960" height="960" fetchpriority="high" decoding="async">
+        </div>
+      </section>
+
+      <div class="colophon guest-rule" aria-hidden="true"><span></span><svg viewBox="0 0 40 40"><use href="#mark"/></svg><span></span></div>
+
+      <section class="desk-only workspace" aria-label="Цели и желания">
+        <div class="workspace-bar">
+          <div class="tabs" role="tablist" aria-label="Раздел кабинета">
+            <button type="button" class="tab" id="tab-goals" role="tab" aria-selected="true" aria-controls="goals-panel"><svg class="icon" aria-hidden="true"><use href="#target"/></svg>Мои цели<span class="tab-count" id="goals-count" hidden></span></button>
+            <button type="button" class="tab" id="tab-wishes" role="tab" aria-selected="false" aria-controls="wishes-panel" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#spark"/></svg>Желания Джинна<span class="tab-count" id="wishes-count" hidden></span></button>
+          </div>
+          <span class="sync-date" id="sync-date"></span>
+        </div>
+        <div id="activity" class="notice" role="status" aria-live="polite" hidden></div>
+        <div id="connection-notice" class="notice" role="status" hidden></div>
+        <section id="goals-panel" role="tabpanel" aria-labelledby="tab-goals">
+          <div class="section-heading">
+            <h2 id="goals-title">Ближайшие шаги</h2>
+            <label class="filter-label" id="filter-wrap" hidden><span class="sr-only">Показывать цели</span><select id="goal-filter"><option value="active">Активные</option><option value="all">Все цели</option></select><svg class="icon" aria-hidden="true"><use href="#down"/></svg></label>
+          </div>
+          <div id="goals-notice" class="notice" role="status" hidden></div>
+          <ul class="record-list" id="goal-list" aria-label="Цели"></ul>
+        </section>
+        <section id="wishes-panel" role="tabpanel" aria-labelledby="tab-wishes" hidden>
+          <div class="section-heading"><h2>Текущие желания</h2></div>
+          <ul class="record-list" id="wish-list" aria-label="Желания Джинна"></ul>
+        </section>
+        <footer class="session-footer"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg><span>Посмотреть и закрыть сеансы можно в Telegram командой <code>/web_sessions</code>.</span></footer>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="detail" aria-labelledby="dialog-title">
+    <div class="dialog-frame">
+      <div class="dialog-top"><span class="eyebrow" id="dialog-kicker"></span><button type="button" aria-label="Закрыть" id="dialog-close" class="icon-button"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></div>
+      <h2 id="dialog-title"></h2>
+      <div id="dialog-content"></div>
+    </div>
+  </dialog>
+</body>
+</html>
