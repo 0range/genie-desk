@@ -234,6 +234,8 @@ test("browser removes invite, waits for signed Telegram approval, resumes a lost
   const replace = windowMock(t, "#g=" + f.sid + "." + f.seed.toString("base64url"));
   replace("navigator", {userAgent: "Telegram iPhone Safari/1", maxTouchPoints: 5});
   const frames = [], commands = [], saveIds = [];
+  const displays = [];
+  const onPairing = display => displays.push(display);
   let pairing, onPairSeen, allowPair = false, loseSaveReceipt = false, invalidResult = false;
   const seen = new Promise(resolve => { onPairSeen = resolve; });
   async function complete(rid, data, direction = "result") {
@@ -248,7 +250,7 @@ test("browser removes invite, waits for signed Telegram approval, resumes a lost
     frames.push(options.body);
     const body = JSON.parse(options.body);
     if (path === "/v1/results" && allowPair && pairing?.rid === body.rid) {
-      await complete(pairing.rid, {ok: true, result: {paired: true}});
+      await complete(pairing.rid, {ok: true, result: {paired: true, expires_at: Date.now() + 3600000}});
       allowPair = false;
     }
     const request = new Request(url, {...options, headers: {...options.headers, Origin: origin}});
@@ -258,9 +260,13 @@ test("browser removes invite, waits for signed Telegram approval, resumes a lost
       for (const item of data.items) {
         const command = unseal(f.key, item.sid, item.rid, "request", item.box);
         commands.push(command);
-        if (command.operation === "pair") {
-          pairing = {rid: item.rid, ...command.payload};
+        if (command.operation === "recognize") {
+          assert.equal(displays.length, 0);
           verifyDevice(command.payload, item.sid);
+          await complete(item.rid, {ok: true, result: {confirmation_required: true}});
+        } else if (command.operation === "pair") {
+          pairing = {rid: item.rid, ...command.payload};
+          assert.deepEqual(command.payload, commands.find(command => command.operation === "recognize").payload);
           onPairSeen();
         } else if (command.operation === "advance") {
           await complete(item.rid, {ok: false, error: {code: "conflict", message: "Demo revision changed"}});
@@ -278,10 +284,12 @@ test("browser removes invite, waits for signed Telegram approval, resumes a lost
   });
   const transport = await import("../docs/transport.js?browser=" + rnd(8));
   assert.equal(globalThis.location.hash, "");
-  let display;
-  const connecting = transport.connect({onPairing: value => { display = value; }});
-  assert.equal(transport.connect(), connecting);
+  const connecting = transport.connect({onPairing});
+  assert.equal(transport.connect({onPairing}), connecting);
   await seen;
+  assert.equal(transport.connect({onPairing}), connecting);
+  assert.equal(displays.length, 1);
+  const [display] = displays;
   assert.match(display.code, /^[0-9]{6}$/);
   assert.equal(display.code, pairing.code);
   assert.equal(display.device, "Telegram · iPhone");
@@ -306,10 +314,100 @@ test("browser removes invite, waits for signed Telegram approval, resumes a lost
   assert.equal(await logout, true);
   assert.equal(commands.at(-1).operation, "logout");
   const plaintextWire = frames.join("\n");
-  for (const secret of ["Synthetic confidential title", "Telegram", "device_signature", "snapshot", f.seed.toString("base64url")]) {
+  for (const secret of ["Synthetic confidential title", "Telegram", "device_signature", "recognize", "snapshot", f.seed.toString("base64url")]) {
     assert.equal(plaintextWire.includes(secret), false);
   }
   assert.equal(await transport.connect(), false);
+});
+
+// Match the storage operations the page uses. Each reload gets a structured clone of the nonextractable key.
+function deviceStore() {
+  let identity;
+  return {open() {
+    const opened = {};
+    queueMicrotask(() => {
+      opened.result = {close() {}, transaction() {
+        const tx = {objectStore: () => ({
+          get() {
+            const read = {};
+            queueMicrotask(() => {
+              read.result = structuredClone(identity);
+              read.onsuccess();
+              tx.oncomplete();
+            });
+            return read;
+          },
+          put(record) { identity = structuredClone(record); },
+        })};
+        return tx;
+      }};
+      opened.onsuccess();
+    });
+    return opened;
+  }};
+}
+
+test("fresh private links recognize a remembered signing key across page loads without showing a code", async t => {
+  const first = fixture(t), next = fixture(t), changedBrowser = fixture(t), invalid = fixture(t);
+  const links = new Map([first, next, changedBrowser, invalid].map(link => [link.sid, link]));
+  for (const link of links.values()) await link.invite();
+  const replace = windowMock(t, "");
+  replace("indexedDB", deviceStore());
+  const prompts = [], commands = [];
+  const expiresAt = Date.now() + 120000;
+  let trustedKey;
+  replace("fetch", async (url, options) => {
+    const body = JSON.parse(options.body);
+    const link = links.get(body.sid);
+    const reply = await worker.fetch(new Request(url, {...options, headers: {...options.headers, Origin: origin}}), link.env);
+    if (new URL(url).pathname !== "/v1/requests" || !reply.ok) return reply;
+    const {data} = await link.host("pull");
+    for (const {sid, rid, box} of data.items) {
+      const {operation, payload} = unseal(link.key, sid, rid, "request", box);
+      commands.push([link, operation]);
+      let result = {ok: true, result: {logged_out: true}};
+      if (operation === "recognize" || operation === "pair") {
+        verifyDevice(payload, sid);
+        if (link === invalid) {
+          result = {ok: false, error: {code: "validation", message: "Invalid proof"}};
+        } else if (operation === "pair" && link === first) {
+          trustedKey = payload.device_key;
+          result = {ok: true, result: {paired: true, expires_at: expiresAt}};
+        } else if (operation === "pair") {
+          result = {ok: false, error: {code: "pair_rejected", message: "Denied"}};
+        } else if (trustedKey === payload.device_key) {
+          result = {ok: true, result: {paired: true, expires_at: expiresAt}};
+        } else if (link === first) {
+          // The previous Mac version answers this way until it receives the legacy pair request.
+          result = {ok: false, error: {code: "pair_required", message: "Confirm in Telegram"}};
+        } else {
+          result = {ok: true, result: {confirmation_required: true}};
+        }
+      }
+      await link.host("results", {sid, rid, box: seal(link.key, sid, rid, "result", result)});
+    }
+    return reply;
+  });
+  async function load(link) {
+    globalThis.location.hash = "#g=" + link.sid + "." + link.seed.toString("base64url");
+    const transport = await import("../docs/transport.js?fresh=" + link.sid);
+    return transport;
+  }
+  const connect = (page, link) => page.connect({onPairing: () => prompts.push(link)});
+  const firstPage = await load(first);
+  assert.equal(await connect(firstPage, first), true);
+  await firstPage.disconnect();
+  const nextPage = await load(next);
+  assert.equal(await connect(nextPage, next), true);
+  assert.equal(nextPage.sessionExpiresAt(), expiresAt);
+  await nextPage.disconnect();
+  replace("indexedDB", deviceStore());
+  const otherPage = await load(changedBrowser);
+  await assert.rejects(connect(otherPage, changedBrowser), {code: "pair_rejected"});
+  const invalidPage = await load(invalid);
+  await assert.rejects(connect(invalidPage, invalid), {code: "validation"});
+  assert.deepEqual(prompts, [first, changedBrowser]);
+  assert.deepEqual(commands.filter(([link]) => link === next).map(([, op]) => op), ["recognize", "logout"]);
 });
 
 test("public landing makes zero relay calls; malformed invites are erased", async t => {

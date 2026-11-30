@@ -8,7 +8,7 @@ const goalLabels = {title: 'Название', step: 'Ближайший шаг'
 const actions = {
   genie: {label: 'Поручить Джинну', icon: 'spark', tone: 'gold'},
   owner: {label: 'Сделаю сам', icon: 'person', tone: 'green'},
-  remind: {label: 'Напомнить мне', icon: 'bell', tone: 'blue'}
+  remind: {label: 'Напомнить', icon: 'bell', tone: 'blue'}
 };
 const messages = {
   invite_expired: 'Время действия личной ссылки истекло. Получите новую ссылку в Telegram.',
@@ -248,7 +248,8 @@ function syncControls() {
   refreshLabel.textContent = loading ? 'Обновляю…' : 'Обновить';
   byId('dialog-close').disabled = writing;
   for (const control of document.querySelectorAll('[data-write]')) {
-    control.disabled = blocked || !editable(control.dataset.write) || control.dataset.disabled === 'true';
+    const awaitingReview = dialog.contains(control) && (detail?.needsReview || detail?.gone);
+    control.disabled = blocked || !editable(control.dataset.write) || Boolean(awaitingReview);
   }
   if (detail?.fieldset) detail.fieldset.disabled = writing;
   if (detail?.sync) detail.sync();
@@ -347,9 +348,24 @@ function recordFrame(item, group, symbol, tone, open) {
   title.dataset.recordId = String(item.id);
   title.append(icon('chevron', 'title-arrow'));
   main.append(meta, title);
-  const action = node('div', 'record-action');
-  row.append(figure, main, action);
-  return {row, main, meta, action, title};
+  row.append(figure, main);
+  return {row, main, meta};
+}
+
+function wishShortcut(id) {
+  const link = button('Открыть желание №' + id, 'text-button wish-shortcut', async () => {
+    if (loading) await loading;
+    if (!authenticated) return;
+    const wish = snapshot?.wishes.find(item => String(item.id) === String(id));
+    if (wish) {
+      selectTab('wishes', true);
+      openWish(wish, link);
+    } else {
+      notice(byId('activity'), 'Желания №' + id + ' уже нет в текущем списке.', 'warning');
+    }
+  }, 'spark');
+  link.setAttribute('aria-haspopup', 'dialog');
+  return link;
 }
 
 function goalRow(goal) {
@@ -368,21 +384,24 @@ function goalRow(goal) {
     }
   }
   if (goal.wish_id != null) {
-    const linked = button('Открыть желание', 'button', () => {
-      selectTab('wishes', true);
-      const wish = snapshot?.wishes.find(item => String(item.id) === String(goal.wish_id));
-      if (wish) openWish(wish, linked);
-      else notice(byId('activity'), 'Желания №' + goal.wish_id + ' уже нет в текущем списке.', 'warning');
-    }, 'spark');
-    frame.action.append(linked);
-  } else if (action && !closedStatuses.has(goal.status)) {
-    const label = goal.action === 'remind' && goal.remind_at ? 'Изменить напоминание' : action.label;
-    const control = button(label, 'button' + (goal.action === 'genie' ? ' primary' : ''), () => {
-      if (goal.action === 'remind') openReminder(goal, control);
-      else mutate('advance', {id: goal.id, version: goal.version, mode: goal.action}, 'goals', control);
-    }, action.icon);
-    control.dataset.write = 'goals';
-    frame.action.append(control);
+    frame.main.append(wishShortcut(goal.wish_id));
+  }
+  if (!closedStatuses.has(goal.status)) {
+    const controls = node('div', 'goal-actions');
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', 'Действия с целью «' + (goal.title || 'Цель без названия') + '»');
+    const start = button('Начать', 'button primary', () => openStart(goal, start));
+    const done = button('Уже сделана', 'button', () => {
+      mutate('save', {id: goal.id, version: goal.version, changes: {status: 'Сделана'}}, 'goals', done);
+    });
+    const remind = button(actions.remind.label, 'button', () => openReminder(goal, remind));
+    start.setAttribute('aria-haspopup', 'dialog');
+    remind.setAttribute('aria-haspopup', 'dialog');
+    for (const control of [start, done, remind]) {
+      control.dataset.write = 'goals';
+      controls.append(control);
+    }
+    frame.main.append(controls);
   }
   return frame.row;
 }
@@ -393,7 +412,9 @@ function wishRow(wish) {
   if (wish.summary) frame.main.append(node('p', 'step-preview wish-preview', wish.summary));
   if (wish.reviewable) {
     const control = button('Посмотреть результат', 'button', () => openWish(wish, control), 'check');
-    frame.action.append(control);
+    const action = node('div', 'record-action');
+    action.append(control);
+    frame.row.append(action);
   }
   return frame.row;
 }
@@ -429,10 +450,31 @@ function renderLists() {
   syncControls();
 }
 
+function focusLocation(trigger, scope, id) {
+  const row = trigger.closest('.record');
+  const index = row ? Array.from(row.parentElement.children).indexOf(row) : 0;
+  return {trigger, scope, id: String(id), index};
+}
+
+function returnFocus(previous) {
+  if (!previous || !authenticated || dialog.open) return;
+  // WebKit can focus the enclosing main when a pressed button disappears.
+  if (document.activeElement !== document.body && document.activeElement !== byId('main')) return;
+  const {trigger, scope, id, index} = previous;
+  if (trigger.isConnected && trigger.getClientRects().length && !trigger.disabled) {
+    trigger.focus({preventScroll: true});
+  } else if (scope === selectedTab) {
+    const titles = Array.from(document.querySelectorAll('[data-record="' + scope + '"]'));
+    const match = titles.find(title => title.dataset.recordId === id);
+    const target = match || titles[Math.min(index, titles.length - 1)] || byId('tab-' + scope);
+    target.focus({preventScroll: true});
+  }
+}
+
 function openDialog(kind, item, trigger, kicker, title) {
   const context = {kind, id: item.id, version: item.version, baseline: item, needsReview: false, gone: false};
   detail = context;
-  restoreFocus = {trigger, scope: kind === 'wish' ? 'wishes' : 'goals', id: String(item.id)};
+  restoreFocus = focusLocation(trigger, kind === 'wish' ? 'wishes' : 'goals', item.id);
   byId('dialog-kicker').textContent = kicker;
   byId('dialog-title').textContent = title;
   byId('dialog-content').replaceChildren();
@@ -489,7 +531,18 @@ function saveControl(label, scope) {
 }
 
 function openGoal(goal, trigger) {
-  const context = openDialog('goal', goal, trigger, goal.group || 'Цель из Notion', 'Редактировать цель');
+  const closed = closedStatuses.has(goal.status);
+  const context = openDialog('goal', goal, trigger, goal.group || 'Цель из Notion',
+    closed ? goal.title || 'Цель без названия' : 'Редактировать цель');
+  const notion = notionLink(goal.url);
+  if (closed) {
+    const content = byId('dialog-content');
+    content.append(labeledBadge(goal.status, badgeTone(goal.status)));
+    if (goal.step) content.append(node('p', 'step-preview', goal.step));
+    if (notion) content.append(notion);
+    displayDialog();
+    return;
+  }
   const form = formFor(context);
   const title = node('input');
   title.required = true;
@@ -507,7 +560,6 @@ function openGoal(goal, trigger) {
   const closing = node('p', 'dialog-note', 'После сохранения цель будет видна в разделе «Все цели».');
   context.fieldset.append(closing);
   const save = saveControl('Сохранить в Notion', 'goals');
-  const notion = notionLink(goal.url);
   context.actions.append(save);
   if (notion) context.actions.append(notion);
   context.writeButton = save;
@@ -541,6 +593,24 @@ function openGoal(goal, trigger) {
   });
   contextualSourceNotice(context, 'goals');
   displayDialog();
+}
+
+function openStart(goal, trigger) {
+  const context = openDialog('start', goal, trigger, 'Начать работу', 'Кто займётся целью?');
+  formFor(context);
+  context.actions.classList.add('start-choices');
+  context.fieldset.append(node('p', 'dialog-copy preserve', goal.title || 'Цель без названия'));
+  for (const mode of ['owner', 'genie']) {
+    const action = actions[mode];
+    const control = button(action.label, 'button', () => {
+      mutate('advance', {id: goal.id, version: context.version, mode}, 'goals', control, context);
+    }, action.icon);
+    control.dataset.write = 'goals';
+    context.actions.append(control);
+  }
+  contextualSourceNotice(context, 'goals');
+  displayDialog();
+  context.actions.firstElementChild.focus();
 }
 
 function localInputValue(date) {
@@ -661,8 +731,7 @@ async function reconcile(context) {
     return;
   }
   const latest = recordFor(context);
-  if (!latest || (context.kind === 'wish' && !latest.reviewable) ||
-      (context.kind === 'remind' && (closedStatuses.has(latest.status) || latest.action !== 'remind'))) {
+  if (!latest || (context.kind === 'wish' ? !latest.reviewable : closedStatuses.has(latest.status))) {
     context.gone = true;
     notice(context.notice, 'В актуальном списке это действие уже недоступно. Можно закрыть окно.', 'warning');
     syncControls();
@@ -684,6 +753,8 @@ async function reconcile(context) {
       byId('dialog-content').querySelector('.result-text').textContent = latest.summary || 'Описание результата пока пусто.';
       const info = byId('dialog-content').querySelector('.wish-info');
       if (info) info.replaceChildren(labeledBadge(latest.status, badgeTone(latest.status, latest.state)));
+    } else {
+      context.fieldset.querySelector('.dialog-copy').textContent = latest.title || 'Цель без названия';
     }
     const reminder = context.kind === 'remind' && latest.remind_at ? ' Текущее напоминание — ' + dateText(latest.remind_at, true) + '.' : '';
     notice(context.notice, 'Свежая версия получена. Можно проверить и подтвердить действие ещё раз.' + reminder, 'warning');
@@ -694,6 +765,7 @@ async function reconcile(context) {
 async function mutate(operation, payload, scope, control, context = null) {
   if (writing || loading || !editable(scope) || control.disabled) return;
   const current = epoch;
+  const origin = context ? restoreFocus : focusLocation(control, scope, payload.id);
   writing = true;
   const label = control.querySelector('span');
   const previous = label.textContent;
@@ -706,9 +778,11 @@ async function mutate(operation, payload, scope, control, context = null) {
     const result = await transport.request(operation, payload);
     if (epoch !== current) return;
     if (typeof result?.message !== 'string' || !result.message.trim()) throw Object.assign(new Error(), {code: 'result_invalid'});
-    closeDialog(true);
+    if (context && detail === context) closeDialog(true);
     const confirmed = operation === 'save' && !/notion/i.test(result.message) ? 'Сохранено в Notion. ' + result.message : result.message;
-    notice(byId('activity'), confirmed);
+    const wish = operation === 'advance' && payload.mode === 'genie' && result.wish_id != null
+      ? wishShortcut(result.wish_id) : null;
+    notice(byId('activity'), confirmed, 'success', wish);
     await readSnapshot();
   } catch (error) {
     if (epoch !== current) return;
@@ -733,6 +807,7 @@ async function mutate(operation, payload, scope, control, context = null) {
       control.removeAttribute('aria-busy');
       label.textContent = previous;
       syncControls();
+      returnFocus(origin);
     }
   }
 }
@@ -743,11 +818,7 @@ dialog.addEventListener('close', () => {
   restoreFocus = null;
   detail = null;
   for (const id of ['dialog-content', 'dialog-title', 'dialog-kicker']) byId(id).replaceChildren();
-  if (!previous || !authenticated || document.activeElement !== document.body) return;
-  const visibleTrigger = previous.trigger.isConnected && previous.trigger.getClientRects().length && !previous.trigger.disabled;
-  const match = Array.from(document.querySelectorAll('[data-record]')).find(record =>
-    record.dataset.record === selectedTab && record.dataset.recordId === previous.id);
-  (visibleTrigger ? previous.trigger : match || byId('tab-' + selectedTab)).focus({preventScroll: true});
+  returnFocus(previous);
 });
 dialog.addEventListener('cancel', event => { if (writing) event.preventDefault(); });
 byId('dialog-close').addEventListener('click', closeDialog);

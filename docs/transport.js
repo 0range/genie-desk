@@ -348,7 +348,10 @@ async function signedPair(sid, device, code) {
 }
 
 function showPairing(observer, pair) {
-  try { observer({code: pair.code, device: pair.device, expiresAt: pair.expiresAt}); } catch {}
+  if (pair.notified.has(observer)) return;
+  pair.notified.add(observer);
+  const {code, device} = pair.payload;
+  try { observer({code, device, expiresAt: pair.expiresAt}); } catch {}
 }
 
 async function establish(epoch) {
@@ -369,21 +372,35 @@ async function establish(epoch) {
       session.proof = null;
     }
     if (!session.pair) {
-      const code = pairingCode();
-      const device = deviceName();
-      const payload = await signedPair(session.sid, device, code);
+      const payload = await signedPair(session.sid, deviceName(), pairingCode());
       if (epoch !== generation) throw fault("not_connected");
-      session.pair = {code, device, expiresAt: Date.now() + PAIR_WAIT,
-        ticket: newTicket(session, message("pair", payload).bytes)};
-      for (const observer of observers) showPairing(observer, session.pair);
+      session.pair = {payload, expiresAt: Date.now() + PAIR_WAIT, notified: new WeakSet(),
+        recognition: newTicket(session, message("recognize", payload).bytes), confirmation: null};
     }
     const pair = session.pair;
-    const result = await deliver(session, pair.ticket, pair.expiresAt, "pair_timeout");
-    if (result?.paired !== true) throw fault("pair_rejected");
-    if (Number.isSafeInteger(result.expires_at)) {
-      if (result.expires_at <= Date.now()) throw fault("session_expired");
-      session.expiresAt = Math.min(result.expires_at, Date.now() + 4 * 3600000);
+    let result;
+    if (!pair.confirmation) {
+      try {
+        result = await deliver(session, pair.recognition, pair.expiresAt, "pair_timeout");
+      } catch (error) {
+        // A Mac running the previous protocol requires every new link to use Telegram.
+        if (!error.confirmed || error.code !== "pair_required") throw error;
+        result = {confirmation_required: true};
+      }
+      if (epoch !== generation) throw fault("not_connected");
+      if (result?.confirmation_required === true) {
+        pair.expiresAt = Date.now() + PAIR_WAIT;
+        pair.confirmation = newTicket(session, message("pair", pair.payload).bytes);
+        for (const observer of observers) showPairing(observer, pair);
+      }
     }
+    if (pair.confirmation) {
+      result = await deliver(session, pair.confirmation, pair.expiresAt, "pair_timeout");
+    }
+    if (result?.paired !== true) throw fault("pair_rejected");
+    if (!Number.isSafeInteger(result.expires_at)) throw fault("result_invalid");
+    if (result.expires_at <= Date.now()) throw fault("session_expired");
+    session.expiresAt = Math.min(result.expires_at, Date.now() + 4 * 3600000);
     if (Date.now() > pair.expiresAt) throw fault("pair_timeout");
     if (epoch !== generation) throw fault("not_connected");
     // Prepare the small encrypted exit message while the tab is open. A later click can
@@ -414,7 +431,7 @@ export function connect({onPairing} = {}) {
   if (!opening && !staged && fragment === null) return Promise.resolve(false);
   if (typeof onPairing === "function") {
     observers.add(onPairing);
-    if (staged?.pair) showPairing(onPairing, staged.pair);
+    if (staged?.pair?.confirmation) showPairing(onPairing, staged.pair);
   }
   if (!opening) {
     const epoch = generation;
