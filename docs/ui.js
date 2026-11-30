@@ -354,8 +354,9 @@ function recordFrame(item, group, symbol, tone, open) {
 
 function wishShortcut(id) {
   const link = button('Открыть желание №' + id, 'text-button wish-shortcut', async () => {
+    const current = epoch;
     if (loading) await loading;
-    if (!authenticated) return;
+    if (!authenticated || current !== epoch) return;
     const wish = snapshot?.wishes.find(item => String(item.id) === String(id));
     if (wish) {
       selectTab('wishes', true);
@@ -452,7 +453,7 @@ function renderLists() {
 
 function focusLocation(trigger, scope, id) {
   const row = trigger.closest('.record');
-  const index = row ? Array.from(row.parentElement.children).indexOf(row) : 0;
+  const index = row?.parentElement ? Array.from(row.parentElement.children).indexOf(row) : 0;
   return {trigger, scope, id: String(id), index};
 }
 
