@@ -4,7 +4,8 @@ const utf8 = new TextEncoder();
 const REQUEST_LIMIT = 32 * 1024;
 const RESULT_LIMIT = 768 * 1024;
 const PAIR_WAIT = 4 * 60 * 1000;
-const REQUEST_WAIT = 30 * 1000;
+const REQUEST_WAIT = 45 * 1000;
+const WRITE_WAIT = 90 * 1000;
 const PUBLIC_OPERATIONS = new Set(["snapshot", "save", "advance", "wish_decision"]);
 const TRANSIENT = new Set(["offline", "relay_unavailable", "too_many_requests"]);
 
@@ -379,7 +380,16 @@ async function establish(epoch) {
     const pair = session.pair;
     const result = await deliver(session, pair.ticket, pair.expiresAt, "pair_timeout");
     if (result?.paired !== true) throw fault("pair_rejected");
+    if (Number.isSafeInteger(result.expires_at)) {
+      if (result.expires_at <= Date.now()) throw fault("session_expired");
+      session.expiresAt = Math.min(result.expires_at, Date.now() + 4 * 3600000);
+    }
     if (Date.now() > pair.expiresAt) throw fault("pair_timeout");
+    if (epoch !== generation) throw fault("not_connected");
+    // Prepare the small encrypted exit message while the tab is open. A later click can
+    // dispatch a keepalive fetch immediately, even when the browser is closing the tab.
+    const logoutTicket = newTicket(session, message("logout", {}).bytes);
+    session.logout = {rid: logoutTicket.rid, box: await logoutTicket.encrypted};
     if (epoch !== generation) throw fault("not_connected");
     session.pair = null;
     active = session;
@@ -418,6 +428,10 @@ export function connect({onPairing} = {}) {
   return opening;
 }
 
+export function sessionExpiresAt() {
+  return active?.expiresAt || 0;
+}
+
 export async function request(operation, payload = {}) {
   if (!PUBLIC_OPERATIONS.has(operation)) throw fault("bad_operation");
   const session = active;
@@ -435,7 +449,7 @@ export async function request(operation, payload = {}) {
   // A lost HTTP response must never cause a second intent under a fresh request ID.
   if (Date.now() - ticket.created >= 590000) throw fault("uncertain");
   if (!ticket.running) {
-    ticket.running = deliver(session, ticket, Date.now() + REQUEST_WAIT, "mac_offline")
+    ticket.running = deliver(session, ticket, Date.now() + WRITE_WAIT, "mac_offline")
       .then(result => {
         session.mutations.delete(value);
         return result;
@@ -455,9 +469,12 @@ export async function request(operation, payload = {}) {
 
 async function sendLogout(session) {
   try {
-    const ticket = newTicket(session, message("logout", {}).bytes);
-    const box = await ticket.encrypted;
-    const answer = await post("/v1/requests", {sid: session.sid, rid: ticket.rid, box},
+    let exit = session.logout;
+    if (!exit) {
+      const ticket = newTicket(session, message("logout", {}).bytes);
+      exit = {rid: ticket.rid, box: await ticket.encrypted};
+    }
+    const answer = await post("/v1/requests", {sid: session.sid, ...exit},
       {token: session.client, timeout: 3500, keepalive: true});
     return answer?.ok === true;
   } catch {

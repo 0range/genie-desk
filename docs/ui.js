@@ -1,4 +1,4 @@
-import {connect, disconnect, request} from './transport.js';
+import * as transport from './transport.js';
 
 const byId = id => document.getElementById(id);
 const svgNamespace = 'http://www.w3.org/2000/svg';
@@ -176,7 +176,19 @@ function showGuest(message = '', retry = false) {
 
 function endSession(message) {
   showGuest(message);
-  try { Promise.resolve(disconnect()).catch(() => {}); } catch { /* Local state is already cleared. */ }
+  try { Promise.resolve(transport.disconnect()).catch(() => {}); } catch { /* Local state is already cleared. */ }
+}
+
+async function logout() {
+  clearPrivate();
+  const current = epoch;
+  setView('connecting');
+  byId('connection-text').textContent = 'Завершаю сеанс…';
+  let delivered = false;
+  try { delivered = await transport.disconnect(); } catch { /* Show the remote-session recovery command. */ }
+  if (current !== epoch) return;
+  showGuest(delivered ? 'Вы вышли из кабинета. Запрос на закрытие сеанса принят.' :
+    'Данные из вкладки очищены. Подтверждение закрытия сеанса пока не пришло. Проверить и закрыть его можно командой /web_sessions в Telegram.');
 }
 
 async function enter() {
@@ -184,9 +196,10 @@ async function enter() {
     return showGuest('Чтобы войти, откройте личную ссылку из Telegram в отдельной вкладке.');
   }
   const attempt = ++epoch;
+  byId('connection-text').textContent = 'Открываю кабинет…';
   setView('connecting');
   try {
-    const ready = await connect({onPairing: ({code, device, expiresAt}) => {
+    const ready = await transport.connect({onPairing: ({code, device, expiresAt}) => {
       if (epoch !== attempt) return;
       setView('pairing');
       byId('pair-code').textContent = String(code);
@@ -199,7 +212,7 @@ async function enter() {
     byId('pair-code').replaceChildren();
     byId('pair-details').replaceChildren();
     authenticated = true;
-    sessionDeadline = Date.now() + 4 * 60 * 60 * 1000;
+    sessionDeadline = transport.sessionExpiresAt?.() || Date.now() + 4 * 60 * 60 * 1000;
     expiryTimer = window.setTimeout(() => endSession(messages.session_expired), sessionDeadline - Date.now());
     setView('desk');
     renderLists();
@@ -258,7 +271,7 @@ function readSnapshot() {
   }
   if (loading) return loading;
   const current = epoch;
-  loading = Promise.resolve().then(() => request('snapshot')).then(data => {
+  loading = Promise.resolve().then(() => transport.request('snapshot')).then(data => {
     if (epoch !== current) return false;
     if (!Array.isArray(data?.goals) || !Array.isArray(data?.wishes)) throw Object.assign(new Error(), {code: 'result_invalid'});
     snapshot = data;
@@ -431,8 +444,8 @@ function displayDialog() {
   if (!dialog.open) dialog.showModal();
 }
 
-function closeDialog() {
-  if (dialog.open) dialog.close();
+function closeDialog(confirmed = false) {
+  if (dialog.open && (!writing || confirmed === true)) dialog.close();
 }
 
 function formFor(context) {
@@ -690,10 +703,10 @@ async function mutate(operation, payload, scope, control, context = null) {
   notice(byId('activity'), '');
   if (context) notice(context.notice, '');
   try {
-    const result = await request(operation, payload);
+    const result = await transport.request(operation, payload);
     if (epoch !== current) return;
     if (typeof result?.message !== 'string' || !result.message.trim()) throw Object.assign(new Error(), {code: 'result_invalid'});
-    closeDialog();
+    closeDialog(true);
     const confirmed = operation === 'save' && !/notion/i.test(result.message) ? 'Сохранено в Notion. ' + result.message : result.message;
     notice(byId('activity'), confirmed);
     await readSnapshot();
@@ -740,7 +753,7 @@ dialog.addEventListener('cancel', event => { if (writing) event.preventDefault()
 byId('dialog-close').addEventListener('click', closeDialog);
 byId('entry-retry').addEventListener('click', enter);
 byId('pair-cancel').addEventListener('click', () => endSession('Подтверждение входа отменено.'));
-byId('logout').addEventListener('click', () => endSession('Вы вышли из кабинета.'));
+byId('logout').addEventListener('click', logout);
 byId('refresh').addEventListener('click', readSnapshot);
 byId('goal-filter').addEventListener('change', renderLists);
 for (const tab of ['goals', 'wishes']) {

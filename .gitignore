@@ -5,3 +5,4 @@ dist/
 .wrangler/
 .playwright*/
 test-results/
+__pycache__/
