@@ -57,7 +57,7 @@ function icon(name, extraClass = '') {
   graphic.setAttribute('class', 'icon ' + extraClass);
   graphic.setAttribute('aria-hidden', 'true');
   const use = document.createElementNS(svgNamespace, 'use');
-  use.setAttribute('href', '#' + name);
+  use.setAttribute('href', '#glyph-' + name);
   graphic.append(use);
   return graphic;
 }

@@ -281,7 +281,7 @@ let identityPromise;
 
 function validIdentity(record) {
   const key = record?.privateKey;
-  return key?.type === "private" && !key.extractable && key.algorithm?.name === "ECDSA" &&
+  return key?.type === "private" && key.extractable === false && key.algorithm?.name === "ECDSA" &&
     key.algorithm.namedCurve === "P-256" && key.usages.includes("sign") &&
     typeof record.publicPoint === "string" && /^B[A-Za-z0-9_-]{86}$/.test(record.publicPoint);
 }
@@ -334,7 +334,7 @@ async function createIdentity() {
   const pair = await crypto.subtle.generateKey({name: "ECDSA", namedCurve: "P-256"}, false, ["sign", "verify"]);
   const publicPoint = toBase64(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)));
   const record = {privateKey: pair.privateKey, publicPoint};
-  return globalThis.indexedDB ? rememberIdentity(record) : record;
+  return rememberIdentity(record);
 }
 
 async function signedPair(sid, device, code) {
