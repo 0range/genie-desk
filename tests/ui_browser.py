@@ -195,13 +195,32 @@ def verify_actions(page, engine):
     expect(page.get_by_role("dialog")).to_have_count(0)
     expect(delayed.get_by_role("button", name="Отложенная цель")).to_be_focused()
     page.get_by_label("Показывать цели").select_option("all")
+    status = dialog.get_by_role("combobox", name="Статус в Notion", exact=True)
+    save = dialog.get_by_role("button", name="Сохранить в Notion")
     for title in ["Связанная цель", "Закрытая цель", "Неактуальная цель"]:
         closed = goal_row(page, title)
         expect(closed.get_by_role("group")).to_have_count(0)
         closed.get_by_role("button", name=title).click()
-        expect(dialog.get_by_role("button", name="Сохранить в Notion")).to_have_count(0)
+        expect(status).to_be_enabled()
+        expect(save).to_be_disabled()
         expect(dialog.get_by_role("link", name="Открыть в Notion")).to_be_visible()
         page.keyboard.press("Escape")
+
+    linked.get_by_role("button", name="Связанная цель").click()
+    status.select_option("В работе")
+    dialog.get_by_label("Ближайший шаг", exact=True).fill("Продолжить работу")
+    page.evaluate("window.fixture.conflict = true")
+    save.click()
+    expect(dialog).to_contain_text("Свежая версия получена")
+    expect(status).to_have_value("В работе")
+    save.click()
+    page.get_by_label("Показывать цели").select_option("active")
+    expect(linked).to_contain_text("Продолжить работу")
+    expect(linked.get_by_role("group").get_by_role("button")).to_have_text(["Начать", "Уже сделана", "Напомнить"])
+    assert page.evaluate("window.fixture.writes.at(-1)") == {
+        "operation": "save",
+        "payload": {"id": "linked", "version": "6", "changes": {"step": "Продолжить работу", "status": "В работе"}},
+    }
 
     assert not any(write["operation"] == "wish_decision" for write in page.evaluate("window.fixture.writes"))
     page.get_by_role("tab", name="Желания Джинна").click()

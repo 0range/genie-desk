@@ -532,18 +532,7 @@ function saveControl(label, scope) {
 }
 
 function openGoal(goal, trigger) {
-  const closed = closedStatuses.has(goal.status);
-  const context = openDialog('goal', goal, trigger, goal.group || 'Цель из Notion',
-    closed ? goal.title || 'Цель без названия' : 'Редактировать цель');
-  const notion = notionLink(goal.url);
-  if (closed) {
-    const content = byId('dialog-content');
-    content.append(labeledBadge(goal.status, badgeTone(goal.status)));
-    if (goal.step) content.append(node('p', 'step-preview', goal.step));
-    if (notion) content.append(notion);
-    displayDialog();
-    return;
-  }
+  const context = openDialog('goal', goal, trigger, goal.group || 'Цель из Notion', 'Редактировать цель');
   const form = formFor(context);
   const title = node('input');
   title.required = true;
@@ -561,6 +550,7 @@ function openGoal(goal, trigger) {
   const closing = node('p', 'dialog-note', 'После сохранения цель будет видна в разделе «Все цели».');
   context.fieldset.append(closing);
   const save = saveControl('Сохранить в Notion', 'goals');
+  const notion = notionLink(goal.url);
   context.actions.append(save);
   if (notion) context.actions.append(notion);
   context.writeButton = save;
@@ -732,7 +722,8 @@ async function reconcile(context) {
     return;
   }
   const latest = recordFor(context);
-  if (!latest || (context.kind === 'wish' ? !latest.reviewable : closedStatuses.has(latest.status))) {
+  const activeOnly = context.kind === 'start' || context.kind === 'remind';
+  if (!latest || (context.kind === 'wish' && !latest.reviewable) || (activeOnly && closedStatuses.has(latest.status))) {
     context.gone = true;
     notice(context.notice, 'В актуальном списке это действие уже недоступно. Можно закрыть окно.', 'warning');
     syncControls();
