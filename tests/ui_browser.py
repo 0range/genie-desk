@@ -44,6 +44,7 @@ export function disconnect() {
 export async function request(operation, payload) {
   if (operation === 'snapshot') {
     window.fixture.reads++;
+    if (window.fixture.holdRead) await new Promise(resolve => { window.fixture.releaseRead = resolve; });
     return structuredClone({goals, wishes, updated_at:new Date().toISOString()});
   }
   window.fixture.writes.push({operation, payload});
@@ -154,6 +155,14 @@ def verify_actions(page, engine):
     linked.get_by_role("button", name="Начать").click()
     genie.click()
     expect(page.locator("#activity").get_by_role("button", name="Открыть желание №7")).to_be_visible()
+    page.evaluate("window.fixture.holdRead = true")
+    page.get_by_role("button", name="Обновить", exact=True).click()
+    page.wait_for_function("typeof window.fixture.releaseRead === 'function'")
+    linked.get_by_role("button", name="Открыть желание №7").click()
+    page.evaluate("() => { window.fixture.holdRead = false; window.fixture.releaseRead(); }")
+    expect(dialog).to_have_accessible_name("Проверочное желание")
+    page.keyboard.press("Escape")
+    page.get_by_role("tab", name="Мои цели").click()
 
     scheduled = (datetime.now(ZoneInfo("Europe/Moscow")) + timedelta(days=2)).replace(
         hour=17, minute=45, second=0, microsecond=0
